@@ -14,7 +14,7 @@ const renderAIMarkdown = new Function('escapeHtml',
 // What Insert to Editor reads back: the text content of the first code block
 const unescape = (html) => html.replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-const firstBlock = (html) => unescape(html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)[1]);
+const firstBlock = (html) => unescape(html.match(/<pre><code[^>]*>([\s\S]*?)<\/code><\/pre>/)[1]);
 
 test('fenced code reaches Insert to Editor exactly as the reply wrote it', () => {
   // F59: the italic rule ate the asterisks, the inline-code rule ate the
@@ -33,7 +33,7 @@ test('fenced code reaches Insert to Editor exactly as the reply wrote it', () =>
 
 test('two fenced blocks stay separate and in order', () => {
   const html = renderAIMarkdown('```\n1 * 2\n```\nthen\n```\n3 * 4\n```');
-  const blocks = [...html.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]);
+  const blocks = [...html.matchAll(/<pre><code[^>]*>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]);
   assert.deepStrictEqual(blocks, ['1 * 2\n', '3 * 4\n']);
 });
 

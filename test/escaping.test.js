@@ -27,7 +27,7 @@ test('renderAIMarkdown emits no tag the reply asked for', () => {
   for (const reply of [PAYLOAD, `**bold** ${PAYLOAD}`, '```\n' + PAYLOAD + '\n```', `\`${PAYLOAD}\``]) {
     const html = renderAIMarkdown(reply);
     assert.ok(!/<img/i.test(html), `img tag survived: ${html}`);
-    assert.ok(!/onerror/i.test(html) || !/<[a-z]/i.test(html.replace(/<\/?(p|br|strong|em|code|pre)>/g, '')),
+    assert.ok(!/onerror/i.test(html) || !/<[a-z]/i.test(html.replace(/<\/?(p|br|strong|em|code|pre)( data-lang="\w*")?>/g, '')),
       `an attribute escaped into markup: ${html}`);
   }
 

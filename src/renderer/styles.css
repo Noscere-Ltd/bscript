@@ -1359,6 +1359,14 @@ input:disabled + .toggle-slider {
   background-color: #005a9e;
 }
 
+.ai-message-tool {
+  align-self: flex-start;
+  padding: 2px 14px;
+  font-size: 12px;
+  font-family: monospace;
+  color: var(--text-secondary);
+}
+
 .ai-message-loading {
   color: var(--text-secondary);
   font-style: italic;

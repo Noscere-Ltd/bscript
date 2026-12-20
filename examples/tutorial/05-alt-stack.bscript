@@ -1,0 +1,17 @@
+// @stack 4 5 6
+// Lesson 5: The alt stack
+//
+// toAltStack moves the top item to a second stack, out of the way.
+// fromAltStack brings it back. The debugger shows the alt stack below the
+// main stack.
+//
+// This script computes 4 * 5 + 6 and checks the answer is 26.
+
+toAltStack   // set 6 aside. Main: 4 5. Alt: 6
+mul          // main: 20
+fromAltStack // main: 20 6. Alt: empty
+add          // main: 26
+26
+numEqual
+
+// Try this: compute (4 + 5) * 6 instead, using the alt stack to hold 4.

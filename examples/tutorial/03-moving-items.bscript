@@ -1,0 +1,17 @@
+// @stack 1 2 3
+// Lesson 3: Moving items around
+//
+// Opcodes only reach the top of the stack, so scripts move items into
+// place first. The stack is written bottom to top: 3 is on top.
+
+swap        // swap the top two. Stack: 1 3 2
+rot         // move the third item to the top. Stack: 3 2 1
+drop        // remove the top item. Stack: 3 2
+over        // copy the second item to the top. Stack: 3 2 3
+add         // stack: 3 5
+sub         // 3 - 5. The item underneath comes first. Stack: -2
+-2
+numEqual    // stack: 1
+
+// Try this: replace swap with nip, which removes the second item, and work
+// out what the last number has to be for the script to pass.

@@ -35,7 +35,8 @@ Script, with visual stack inspection. Built with Electron and Monaco Editor.
 ### Development tools
 - **Macros**: `xSwap_n` (swap the top item with the item n below it), `xDrop_n` (drop the item n below the top), `xRot_n` (move the item n below the top to the top), `hashCat`, `LOOP[n]{body}`. `xSwap_0` and `xRot_0` do nothing.
 - **Imports**: wildcard, named and `@define` blocks across `.bscript` files
-- **Examples**: scripts and importable macro libraries in `examples/`
+- **Examples**: scripts and importable macro libraries in `examples/`, and an eight-lesson tutorial in `examples/tutorial/`
+- **Help panel**: Quick Start, a reference, and an opcode reference with each opcode's stack effect
 - **AI assistant**: optional panel that writes, explains and fixes scripts with Claude, OpenAI or OpenRouter (needs your own API key). It can compile and run its scripts in SVSCRIPT before it answers. See the [user guide](user-guide.md#the-ai-assistant).
 - **Deploy**: fund and broadcast a locking script from a WIF. This spends real coins on the selected network. Mainnet asks for confirmation, and an empty script is refused.
 

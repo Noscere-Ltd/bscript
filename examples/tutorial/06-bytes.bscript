@@ -1,0 +1,19 @@
+// @stack 0x68656c6c6f 0x776f726c64
+// Lesson 6: Bytes
+//
+// Stack items are byte strings. 0x68656c6c6f is the five bytes of "hello"
+// and 0x776f726c64 is "world". Numbers are byte strings too, read as
+// script numbers by the arithmetic opcodes.
+
+cat          // join them. Stack: 0x68656c6c6f776f726c64
+size         // push the length without removing the item. Stack: <bytes> 10
+10 numEqualVerify   // check the length is 10, and stop if it is not
+3 split      // cut after 3 bytes. Stack: 0x68656c 0x6c6f776f726c64
+nip          // keep the second part. Stack: 0x6c6f776f726c64
+0x6c6f776f726c64
+equal        // equal compares bytes. Stack: 1
+
+// numEqualVerify is numEqual followed by verify. verify fails the script
+// when the top item is false and removes it when it is true.
+//
+// Try this: use split to keep only "world".

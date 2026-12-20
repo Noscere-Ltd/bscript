@@ -1,0 +1,20 @@
+// @stack 0x3044022000000000000000000000000000000000000000000000000000000000000000010220000000000000000000000000000000000000000000000000000000000000000101 0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
+// Lesson 8: Pay to public key hash
+//
+// The most common locking script. The spender supplies a signature and a
+// public key. The script checks the key hashes to the one it holds, then
+// checks the signature.
+
+dup          // copy the public key. Stack: <sig> <pubkey> <pubkey>
+hash160      // hash the copy. Stack: <sig> <pubkey> <hash>
+0x751e76e8199196d454941c45d1b3a323f1433bd6
+equalVerify  // the hash must match, or the script stops here
+checkSig     // check the signature against the public key. Stack: 1
+
+// By default SVSCRIPT simulates checkSig: any non-empty signature passes,
+// which is how this dummy signature gets through. To check a real one, turn
+// on Signature Verification in Settings and give it a transaction. The
+// files in examples/lab carry real transactions.
+//
+// Next: examples/covenant-locktime.bscript and the user guide's covenant
+// section show scripts that inspect the transaction that spends them.

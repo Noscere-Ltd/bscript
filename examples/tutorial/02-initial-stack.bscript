@@ -1,0 +1,17 @@
+// @stack 7
+// Lesson 2: The initial stack
+//
+// A locking script on chain does not know its inputs in advance. Whoever
+// spends the coins supplies them, and they are on the stack before the
+// script starts. In SVSCRIPT that is the Initial Stack panel on the left.
+//
+// Opening this file put 7 there, from the @stack line at the top.
+// This script passes only if the number squared is 49.
+
+dup         // copy the input. Stack: 7 7
+mul         // multiply. Stack: 49
+49          // stack: 49 49
+numEqual    // stack: 1
+
+// Try this: change the Initial Stack to 6 and run. Then try -7, which also
+// passes. A script checks values, not who supplied them.

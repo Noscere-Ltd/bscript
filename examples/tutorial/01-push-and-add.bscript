@@ -1,0 +1,20 @@
+// Lesson 1: Push and add
+//
+// A script is a list of instructions that work on a stack. A number pushes
+// itself onto the stack. An opcode takes its inputs from the top of the
+// stack and pushes its result.
+//
+// Press Step (F10) to run one instruction at a time and watch the stack
+// panel on the right. Press Run (Cmd/Ctrl + Enter) to run it all.
+
+2           // stack: 2
+3           // stack: 2 3
+add         // takes 2 and 3, pushes 5. Stack: 5
+5           // stack: 5 5
+numEqual    // takes both, pushes 1 because they are equal. Stack: 1
+
+// A script passes when it ends with exactly one item on the stack and that
+// item is true (not zero). This one ends with 1, so it passes.
+//
+// Try this: change the first 5 to 6 and run again. numEqual pushes 0, and
+// the console says the script failed.

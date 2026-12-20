@@ -348,6 +348,7 @@ Example scripts are available in the `examples/` directory:
 - `covenant-output-hash.bscript` - A covenant on the outputs
 - `covenant-rate-limit.bscript` - An owner signature plus a covenant
 - `counter-chain/` - A stateful contract for chain mode
+- `tutorial/` - Eight lessons from a first push to pay to public key hash. See the Quick Start tab.
 - `lab/` - P2PK, P2PKH, Lamport, P-256 and SM2 spends from bsv-script-lab, with
   their settings in the file
 

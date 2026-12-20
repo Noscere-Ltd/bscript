@@ -85,6 +85,9 @@ require(['vs/editor/editor.main'], function () {
     window.electronAPI.onMenuAction('menu-clear-console', clearConsole);
     window.electronAPI.onMenuAction('menu-about', showAbout);
     window.electronAPI.onMenuAction('menu-shortcuts', showKeyboardShortcuts);
+    window.electronAPI.onMenuAction('menu-help-quickstart', () => showHelp('quickstart'));
+    window.electronAPI.onMenuAction('menu-help-reference', () => showHelp('reference'));
+    window.electronAPI.onMenuAction('menu-help-opcodes', () => showHelp('opcodes'));
     window.electronAPI.onMenuAction('menu-verify-script', verifyScript);
     window.electronAPI.onMenuAction('menu-deploy-script', showDeploy);
     window.electronAPI.onMenuAction('menu-open-chain', openChainProject);
@@ -157,7 +160,10 @@ function setupEventHandlers() {
   document.getElementById('btn-reset').addEventListener('click', resetScript);
   document.getElementById('btn-clear-console').addEventListener('click', clearConsole);
   document.getElementById('btn-clear-stack').addEventListener('click', clearInitialStack);
-  document.getElementById('btn-help').addEventListener('click', showHelp);
+  document.getElementById('btn-help').addEventListener('click', () => showHelp());
+  document.querySelectorAll('.help-tab').forEach((tab) => {
+    tab.addEventListener('click', () => showHelp(tab.dataset.page));
+  });
   document.getElementById('btn-close-help').addEventListener('click', hideHelp);
   document.getElementById('btn-settings').addEventListener('click', showSettings);
   document.getElementById('btn-close-settings').addEventListener('click', hideSettings);
@@ -1179,17 +1185,29 @@ function updateWindowTitle() {
 }
 
 // Help panel functions
-async function showHelp() {
+// The Help panel's pages. The quick start is the repository's QUICKSTART.md,
+// without its install steps, which do not apply inside the app.
+const HELP_PAGES = {
+  quickstart: { file: '../../QUICKSTART.md', trim: /## Install and run[\s\S]*?(?=\n## )/ },
+  reference: { file: 'help.md' },
+  opcodes: { file: 'opcodes.md' }
+};
+
+async function showHelp(page = 'quickstart') {
+  if (!HELP_PAGES[page]) page = 'quickstart';
   try {
-    // Load help markdown file
-    const response = await fetch('help.md');
-    const markdown = await response.text();
+    const response = await fetch(HELP_PAGES[page].file);
+    if (!response.ok) throw new Error(`${HELP_PAGES[page].file} returned ${response.status}`);
+    let markdown = await response.text();
+    if (HELP_PAGES[page].trim) markdown = markdown.replace(HELP_PAGES[page].trim, '');
 
-    // Convert markdown to HTML (simple conversion)
+    // markdownToHtml escapes the text, and the files ship with the app
     const html = markdownToHtml(markdown);
-
-    // Display in help panel
     document.getElementById('help-content').innerHTML = html;
+    document.getElementById('help-content').scrollTop = 0;
+    document.querySelectorAll('.help-tab').forEach((tab) => {
+      tab.classList.toggle('active', tab.dataset.page === page);
+    });
     document.getElementById('help-panel').style.display = 'flex';
   } catch (error) {
     logToConsole(`Error loading help: ${error.message}`, 'error');
@@ -1364,43 +1382,71 @@ function showTxContextStatus(message, type) {
 }
 
 // Simple markdown to HTML converter
+// Markdown for the Help panel: headings, paragraphs, lists, pipe tables,
+// fenced code, inline code, bold, italic and links. Text is escaped first, so
+// the files cannot inject markup. Only https links become links, and they
+// open in the system browser.
 function markdownToHtml(markdown) {
-  let html = markdown;
+  const inline = (text) => {
+    const spans = [];
+    let html = escapeHtml(text).replace(/`([^`]+)`/g, (_, code) => {
+      spans.push(code);
+      return `\u0000${spans.length - 1}\u0000`;
+    });
+    html = html
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?![\w*])/g, '$1<em>$2</em>')
+      .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank">$1</a>')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    return html.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${spans[Number(i)]}</code>`);
+  };
+  const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
-  // Code blocks
-  html = html.replace(/```(\w+)?\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
-
-  // Headers
-  html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
-  html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
-  html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
-
-  // Bold
-  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-
-  // Italic
-  html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
-
-  // Inline code
-  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-
-  // Links
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
-
-  // Lists
-  html = html.replace(/^- (.*$)/gim, '<li>$1</li>');
-  html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
-
-  // Paragraphs
-  html = html.split('\n\n').map(para => {
-    // Don't wrap if already wrapped in a tag
-    if (para.match(/^<[^>]+>/)) {
-      return para;
+  const lines = String(markdown).replace(/\u0000/g, '').split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      const code = [];
+      for (i++; i < lines.length && !lines[i].startsWith('```'); i++) code.push(lines[i]);
+      i++;
+      out.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+    } else if (/^#{1,3} /.test(line)) {
+      const level = line.match(/^#+/)[0].length;
+      out.push(`<h${level}>${inline(line.slice(level + 1))}</h${level}>`);
+      i++;
+    } else if (line.startsWith('|') && /^\|[\s:|-]+\|?$/.test(lines[i + 1] || '')) {
+      const head = cells(line);
+      const rows = [];
+      for (i += 2; i < lines.length && lines[i].startsWith('|'); i++) rows.push(cells(lines[i]));
+      out.push('<table><thead><tr>' + head.map((c) => `<th>${inline(c)}</th>`).join('') +
+        '</tr></thead><tbody>' +
+        rows.map((r) => '<tr>' + r.map((c) => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') +
+        '</tbody></table>');
+    } else if (/^(- |\d+\. )/.test(line)) {
+      const tag = line.startsWith('- ') ? 'ul' : 'ol';
+      const marker = tag === 'ul' ? /^- / : /^\d+\. /;
+      const items = [];
+      for (; i < lines.length && marker.test(lines[i]); i++) {
+        let item = lines[i].replace(marker, '');
+        // An indented line continues the item above it
+        while (i + 1 < lines.length && /^ {2,}\S/.test(lines[i + 1])) item += ' ' + lines[++i].trim();
+        items.push(`<li>${inline(item)}</li>`);
+      }
+      out.push(`<${tag}>${items.join('')}</${tag}>`);
+    } else if (!line.trim()) {
+      i++;
+    } else {
+      // The first line always belongs here, so a stray | line cannot stall the loop
+      const para = [lines[i++]];
+      for (; i < lines.length && lines[i].trim() && !/^(```|#{1,3} |- |\d+\. |\|)/.test(lines[i]); i++) {
+        para.push(lines[i]);
+      }
+      out.push(`<p>${inline(para.join(' '))}</p>`);
     }
-    return `<p>${para}</p>`;
-  }).join('\n');
-
-  return html;
+  }
+  return out.join('\n');
 }
 
 // Error toast functions

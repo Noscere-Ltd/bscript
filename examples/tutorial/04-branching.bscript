@@ -1,0 +1,18 @@
+// @stack 15
+// Lesson 4: Branching
+//
+// if takes the top item. If it is true, the lines up to else run.
+// Otherwise the lines between else and endIf run. Every if needs an endIf.
+//
+// This script passes when the input is more than 10, or exactly 3.
+
+dup 10 greaterThan   // stack: 15 1
+if
+  drop               // more than 10: drop the input
+  true               // stack: 1
+else
+  3 numEqual         // otherwise it must be 3
+endIf
+
+// Try this: run it with 3, then 5, in the Initial Stack. Step through to see
+// which branch runs.

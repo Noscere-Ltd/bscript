@@ -560,6 +560,49 @@ body {
   margin: 0;
 }
 
+.help-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.help-tab {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 6px 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.help-tab:hover {
+  color: var(--text-primary);
+}
+
+.help-tab.active {
+  color: var(--accent-blue);
+  border-color: var(--border-color);
+  background-color: var(--bg-secondary);
+}
+
+.help-content table {
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13px;
+  width: 100%;
+}
+
+.help-content th, .help-content td {
+  border: 1px solid var(--border-color);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-content th {
+  background-color: var(--bg-tertiary);
+}
+
 .help-content {
   flex: 1;
   overflow-y: auto;

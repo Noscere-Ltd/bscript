@@ -15,6 +15,24 @@ computation is vendored under `src/vendor/runar`, so there is nothing to link.
 SVSCRIPT opens on a default script. Press **Cmd/Ctrl + Enter** to run it, watch
 the stack panel fill, and read the result in the console.
 
+## Tutorial
+
+Eight short lessons in `examples/tutorial` take you from your first push to a
+pay-to-public-key-hash script. Open each with `File > Open`. The file sets up
+its own initial stack, so you can press **Run** or **Step** straight away.
+Each ends with a "Try this" change to make.
+
+| Lesson | What it covers |
+|---|---|
+| `01-push-and-add.bscript` | Pushing numbers, opcodes, and when a script passes |
+| `02-initial-stack.bscript` | The initial stack: the spender's inputs |
+| `03-moving-items.bscript` | `swap`, `rot`, `drop`, `over` and operand order |
+| `04-branching.bscript` | `if`, `else` and `endIf` |
+| `05-alt-stack.bscript` | Setting items aside on the alt stack |
+| `06-bytes.bscript` | Byte strings: `cat`, `size`, `split`, `equal` |
+| `07-hash-lock.bscript` | A hash lock with `sha256` |
+| `08-signatures.bscript` | Pay to public key hash, and simulated signatures |
+
 ## The end-of-script rules
 
 A script does not only have to run, it has to end in a valid state. At the
@@ -170,5 +188,7 @@ At version 1 one more failure is common: more than one item left at the end.
 - `user-guide.md` for the full guide: transaction versions, signatures, Verify,
   covenants, chain mode and deployment
 - `readme.md` for the opcode list and feature reference
-- The in-app help panel for macros, imports and opcode descriptions
+- The Help panel (the **Help** button, or the Help menu): this quick start, a
+  reference for macros, imports and settings, and an opcode reference with
+  each opcode's stack effect
 - `development.md` to extend the app

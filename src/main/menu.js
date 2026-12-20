@@ -150,6 +150,19 @@ function createMenu() {
       label: 'Help',
       submenu: [
         {
+          label: 'Quick Start',
+          click: () => send('menu-help-quickstart')
+        },
+        {
+          label: 'Help Reference',
+          click: () => send('menu-help-reference')
+        },
+        {
+          label: 'Opcode Reference',
+          click: () => send('menu-help-opcodes')
+        },
+        { type: 'separator' },
+        {
           label: 'About SVSCRIPT',
           click: () => send('menu-about')
         },

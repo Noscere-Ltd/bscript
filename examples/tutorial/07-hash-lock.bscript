@@ -1,0 +1,16 @@
+// @stack 0x68656c6c6f
+// Lesson 7: A hash lock
+//
+// This is the first real locking script. The coins can be spent by anyone
+// who supplies the data whose SHA-256 hash is in the script. The secret is
+// "hello", which is 0x68656c6c6f.
+
+sha256       // hash the input. Stack: <32-byte hash>
+0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
+equal        // stack: 1
+
+// Anyone who sees the spend learns the secret, so a hash lock alone is not
+// safe. Lesson 8 adds a signature.
+//
+// Try this: change the Initial Stack to 0x68656c6c6f21 ("hello!"). The hash
+// changes completely and the script fails.

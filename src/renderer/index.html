@@ -316,12 +316,19 @@
               <span class="radio-description">GPT-4o by default</span>
             </label>
           </div>
+          <div class="settings-option">
+            <label class="radio-option">
+              <input type="radio" name="ai-provider" value="openrouter" />
+              <span class="radio-label">OpenRouter</span>
+              <span class="radio-description">anthropic/claude-opus-5.5 by default. Uses OPENROUTER_API_KEY when the key below is empty.</span>
+            </label>
+          </div>
           <label for="ai-api-key" class="settings-input-label">API Key</label>
           <input type="password" id="ai-api-key" class="settings-text-input"
                  placeholder="Enter your API key" autocomplete="off" />
           <label for="ai-model" class="settings-input-label">Model (optional override)</label>
           <input type="text" id="ai-model" class="settings-text-input"
-                 placeholder="e.g., claude-sonnet-5 or gpt-4o" />
+                 placeholder="e.g., claude-sonnet-5, gpt-4o or anthropic/claude-sonnet-5.5" />
           <div id="ai-settings-status" class="settings-status"></div>
         </div>
 

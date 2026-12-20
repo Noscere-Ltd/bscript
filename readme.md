@@ -36,7 +36,7 @@ Script, with visual stack inspection. Built with Electron and Monaco Editor.
 - **Macros**: `xSwap_n` (swap the top item with the item n below it), `xDrop_n` (drop the item n below the top), `xRot_n` (move the item n below the top to the top), `hashCat`, `LOOP[n]{body}`. `xSwap_0` and `xRot_0` do nothing.
 - **Imports**: wildcard, named and `@define` blocks across `.bscript` files
 - **Examples**: scripts and importable macro libraries in `examples/`
-- **AI assistant**: optional panel that answers Bitcoin Script questions (needs your own API key)
+- **AI assistant**: optional panel that writes, explains and fixes scripts with Claude, OpenAI or OpenRouter (needs your own API key). It can compile and run its scripts in SVSCRIPT before it answers. See the [user guide](user-guide.md#the-ai-assistant).
 - **Deploy**: fund and broadcast a locking script from a WIF. This spends real coins on the selected network. Mainnet asks for confirmation, and an empty script is refused.
 
 ### File management
@@ -47,6 +47,7 @@ Script, with visual stack inspection. Built with Electron and Monaco Editor.
 ### Security
 - Context isolation, sandbox, no node integration in the renderer
 - All main-process access goes through `contextBridge`
+- The AI assistant sends the chat, the editor script and the initial stack to the provider you choose. Its tools are read-only and cannot read imports.
 
 ## Installation
 
@@ -212,7 +213,7 @@ instruction has run.
 - **Bitcoin Network**: mainnet or testnet, used by Deploy and balance lookups.
   A testnet deploy needs a testnet WIF, which starts with `c`. WIFs that start
   with `5` are not supported.
-- **AI assistant**: provider, model and API key
+- **AI assistant**: provider (Claude, OpenAI or OpenRouter), model and API key. OpenRouter also reads `OPENROUTER_API_KEY`.
 
 Transaction version, signature verification, the transaction context and the
 initial stack save in the script file. Open applies them. See
@@ -225,6 +226,8 @@ bscript/
 ├── src/
 │   ├── main/
 │   │   ├── main.js              # Electron main process and IPC handlers
+│   │   ├── ai-prompt.md         # The AI assistant's system prompt
+│   │   ├── ai-format.js         # AI request and reply formats per provider
 │   │   ├── menu.js              # Application menus
 │   │   ├── signature.js         # Sighash, signature and multisig verification
 │   │   ├── hash-input.js        # Hash input decoding

@@ -461,14 +461,88 @@ that holds only what you are willing to lose.
 
 ## The AI assistant
 
-The AI panel answers Bitcoin Script questions and can generate, explain and fix
-scripts. It calls a provider with **your** API key, which you supply in
-Settings: Claude or OpenAI, with an optional model override.
+The AI panel writes, explains, fixes and optimises scripts, and answers
+Bitcoin Script questions. It calls a provider with **your** API key.
 
-The key is not stored. Enter it again after restarting.
+### Setting it up
 
-Your script is sent to the provider you choose. Do not use it on anything you
-would not send to a third party.
+In Settings > AI Assistant, choose a provider and enter its key:
+
+| Provider | Default model | Key |
+|---|---|---|
+| Claude | `claude-sonnet-5` | API Key field |
+| OpenAI | `gpt-4o` | API Key field |
+| OpenRouter | `anthropic/claude-opus-5.5` | API Key field, or `OPENROUTER_API_KEY` |
+
+The Model field overrides the default. For OpenRouter, enter any model slug
+from https://openrouter.ai/models, for example `anthropic/claude-sonnet-5.5`.
+
+A key typed into the field is not stored. Enter it again after restarting.
+For OpenRouter you can leave the field empty and start SVSCRIPT with the key
+in its environment instead:
+
+```bash
+OPENROUTER_API_KEY=<your key> npm start
+```
+
+Create an OpenRouter key at https://openrouter.ai/keys.
+
+### What it sends
+
+Each question sends the chat so far, the script in the editor and the
+contents of the Initial Stack panel to the provider you choose. Do not use the
+assistant on anything you would not send to a third party.
+
+The editor script and the initial stack are sent as data. The assistant is
+told not to follow instructions written in them, for example in a comment.
+
+### How it checks its scripts
+
+The assistant can compile and run scripts in SVSCRIPT while it works:
+
+- **compile_script** compiles a script with the same compiler as Run.
+- **run_script** runs a script in the interpreter, with a stack it chooses
+  or the script's `@stack` line, and returns the result and the final stack.
+
+Each call shows as a grey line in the panel, for example
+`run_script: passed, stack [1]`. A question can use at most five rounds of
+calls before the assistant must answer. Both tools are read-only. They do not
+change the editor, the settings or any file, and they cannot read imports.
+
+The tools do not have your transaction context. Signatures are simulated, so
+any non-empty signature passes, and `checkPreimage` is not enforced. A script
+that passes in `run_script` can still fail with a real signature or preimage.
+Press **Verify** to check it properly.
+
+After the answer arrives, SVSCRIPT compiles each script in it again. If one
+fails, the errors go back to the assistant once for a corrected answer. The
+answer ends with **Compiler check passed** or with the errors that remain.
+**Insert to Editor** appears under each script, but not under stack traces or
+other text.
+
+Some OpenRouter models cannot call tools. With such a model, the panel says
+so once, and scripts are only checked after the answer.
+
+### Cost
+
+One question can make up to six requests to the provider: one per round of
+tool calls and one for the answer. A failed compiler check can double that.
+Each request resends the chat so far. Use Clear to start a new chat when the
+topic changes.
+
+### What it is told
+
+The assistant's instructions are in `src/main/ai-prompt.md`. They cover:
+
+- the SVSCRIPT language: opcodes, literals, macros, imports, `@` settings and
+  the rules a script must meet to pass
+- BSV rules rather than BTC rules. BSV has no 520-byte item limit, no
+  201-opcode limit and no 4-byte number limit.
+- the limits of its role. It stays on Bitcoin Script and SVSCRIPT, never
+  invents opcodes, and never asks for or writes a private key, WIF or seed.
+
+The opcode list in the instructions is built from the compiler, so it always
+matches what compiles.
 
 ## Macros and imports
 
@@ -482,6 +556,10 @@ body out `n` times.
 `xSwap_n` swaps the top item with the item `n` below it. `xRot_n` moves the
 item `n` below the top to the top. `xDrop_n` drops the item `n` below the top.
 `xSwap_0` and `xRot_0` do nothing.
+
+All `LOOP` macros in one script may write out at most 10 MB of script text.
+This is a limit of SVSCRIPT, which stops a large loop freezing the window. It
+is not a BSV rule.
 
 **Imports.** Wildcard (`import * from './libs/x.bscript'`), named
 (`import name from './libs/x.bscript'`), and multiple named

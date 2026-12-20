@@ -196,6 +196,93 @@ function bytesToHex(bytes) {
   return hex;
 }
 
+// Script hex to source tokens, one per opcode or push, so a script read off
+// the chain can go back in the editor. Pushes become 0x literals, small
+// numbers their numeric spelling, and every other opcode the first name the
+// compiler accepts for it. Throws on a byte with no name or a truncated push.
+var SOURCE_NAMES = (function() {
+  var names = {};
+  Object.keys(OPCODE_MAP).forEach(function(name) {
+    if (!(OPCODE_MAP[name] in names)) names[OPCODE_MAP[name]] = name;
+  });
+  names[0] = '0';
+  for (var n = 1; n <= 16; n++) names[0x50 + n] = String(n);
+  names[0x4f] = '-1';
+  return names;
+})();
+
+function scriptHexToTokens(hex) {
+  return readScriptHex(hex).tokens;
+}
+
+// As scriptHexToTokens, but bytes after an OP_RETURN outside any if block
+// never run and need not be opcodes. When they do not read as source, they
+// come back as trailingHex instead of an error.
+function readScriptHex(hex) {
+  try {
+    return { tokens: tokensOf(hex), trailingHex: '' };
+  } catch (error) {
+    var bytes = hexToBytes(hex);
+    var at = topLevelReturn(bytes);
+    if (at < 0) throw error;
+    return {
+      tokens: tokensOf(bytesToHex(bytes.slice(0, at + 1))),
+      trailingHex: bytesToHex(bytes.slice(at + 1))
+    };
+  }
+}
+
+// Byte offset of the first OP_RETURN outside an if block, or -1. Stops at
+// the first byte it cannot read, so it only finds one before the bad byte.
+function topLevelReturn(bytes) {
+  var depth = 0;
+  var i = 0;
+  while (i < bytes.length) {
+    var op = bytes[i];
+    var skip = 1;
+    if (op >= 0x01 && op <= 0x4b) skip = 1 + op;
+    else if (op === 0x4c) skip = 2 + bytes[i + 1];
+    else if (op === 0x4d) skip = 3 + (bytes[i + 1] | (bytes[i + 2] << 8));
+    else if (op === 0x4e) skip = 5 + ((bytes[i + 1] | (bytes[i + 2] << 8) | (bytes[i + 3] << 16) | (bytes[i + 4] << 24)) >>> 0);
+    else if (op === 0x63 || op === 0x64) depth++;
+    else if (op === 0x68) depth--;
+    else if (op === 0x6a && depth === 0) return i;
+    else if (!(op in SOURCE_NAMES)) return -1;
+    i += skip;
+  }
+  return -1;
+}
+
+function tokensOf(hex) {
+  var bytes = hexToBytes(hex);
+  var out = [];
+  var i = 0;
+  while (i < bytes.length) {
+    var op = bytes[i++];
+    var len = -1;
+    if (op >= 0x01 && op <= 0x4b) {
+      len = op;
+    } else if (op === 0x4c) {
+      len = bytes[i]; i += 1;
+    } else if (op === 0x4d) {
+      len = bytes[i] | (bytes[i + 1] << 8); i += 2;
+    } else if (op === 0x4e) {
+      len = (bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16) | (bytes[i + 3] << 24)) >>> 0; i += 4;
+    }
+    if (len >= 0) {
+      if (i > bytes.length || i + len > bytes.length) {
+        throw new Error('Truncated push at byte ' + (i - 1));
+      }
+      out.push('0x' + bytesToHex(bytes.slice(i, i + len)));
+      i += len;
+    } else if (op in SOURCE_NAMES) {
+      out.push(SOURCE_NAMES[op]);
+    } else {
+      throw new Error('No source name for opcode 0x' + op.toString(16) + ' at byte ' + (i - 1));
+    }
+  }
+  return out;
+}
 
 function compileInstructionsToHex(instructions) {
   var output = [];

@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   loadChainProject: (filePath) => ipcRenderer.invoke('load-chain-project', filePath),
   buildChainTx: (params) => ipcRenderer.invoke('build-chain-tx', params),
 
+  // Import a transaction output, and its spend, from WhatsOnChain
+  importWocOutput: (params) => ipcRenderer.invoke('woc-import-output', params),
+
   // Import system
   resolveImportPath: (currentFilePath, importPath) =>
     ipcRenderer.invoke('resolve-import-path', currentFilePath, importPath),

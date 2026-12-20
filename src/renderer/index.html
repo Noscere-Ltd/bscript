@@ -160,8 +160,9 @@
         <div class="settings-section" id="network-settings">
           <h3>Bitcoin Network</h3>
           <p class="settings-description">
-            The network Deploy broadcasts to and reads the balance from. A testnet
-            WIF starts with c. It has no effect on running or verifying a script.
+            The network Deploy broadcasts to and reads the balance from, and that
+            Import reads from. A testnet WIF starts with c. It has no effect on
+            running or verifying a script.
           </p>
           <div class="settings-option">
             <label class="radio-option">
@@ -177,6 +178,23 @@
               <span class="radio-description">Testing network</span>
             </label>
           </div>
+        </div>
+
+        <div class="settings-section" id="woc-import-settings">
+          <h3>Import from WhatsOnChain</h3>
+          <p class="settings-description">
+            Load a transaction output's locking script into the editor, from the
+            network above. If the output is spent, the spend comes with it: the
+            spending transaction, its unlocking script as the initial stack, and
+            real signature verification. Imports send the txid to WhatsOnChain.
+          </p>
+          <label for="woc-outpoint" class="settings-input-label">Output (txid:index)</label>
+          <input type="text" id="woc-outpoint" class="settings-text-input"
+                 placeholder="txid:0" spellcheck="false" />
+          <div class="tx-context-buttons">
+            <button id="btn-woc-import" class="btn-small">Import</button>
+          </div>
+          <div id="woc-import-status" class="settings-status"></div>
         </div>
 
         <div class="settings-section" id="tx-context-settings" style="display: none;">

@@ -7,6 +7,7 @@ const { toHashBuffer } = require('./hash-input');
 const { makeApiRequest } = require('./api-request');
 const { resolveProjectFile } = require('./chain-paths');
 const { deployScript, assertNetwork } = require('./deploy');
+const { importOutput } = require('./woc-import');
 
 // Lazy load BSV SDK modules when needed (loaded on first use)
 // This avoids potential conflicts with Electron's module loading
@@ -378,6 +379,15 @@ ipcMain.handle('runar-get-address', async (event, { wif, network }) => {
     const address = await signer.getAddress();
     const pubKey = await signer.getPublicKey();
     return { success: true, address, pubKey };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('woc-import-output', async (event, params) => {
+  try {
+    const { Transaction } = getBsvSdk();
+    return { success: true, ...(await importOutput(params, { Transaction })) };
   } catch (error) {
     return { success: false, error: error.message };
   }

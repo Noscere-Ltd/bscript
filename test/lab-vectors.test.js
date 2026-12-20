@@ -15,42 +15,13 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Transaction } = require('@bsv/sdk');
-const { ScriptInterpreter, compileInstructionsToHex, OPCODE_MAP } = require('./helpers');
+const { ScriptInterpreter, compileInstructionsToHex, scriptHexToTokens } = require('./helpers');
 
 const FIXTURES = path.join(__dirname, 'fixtures', 'lab');
 const EXAMPLES = path.join(__dirname, '..', 'examples', 'lab');
 const load = (name) => JSON.parse(fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8'));
 
-// The first name the compiler accepts for each opcode byte. The small numbers
-// get their numeric spelling, which the parser reads as the constant opcode.
-const NAMES = {};
-for (const [name, byte] of Object.entries(OPCODE_MAP)) if (!(byte in NAMES)) NAMES[byte] = name;
-for (let n = 0; n <= 16; n++) NAMES[n === 0 ? 0 : 0x50 + n] = String(n);
-NAMES[0x4f] = '-1';
-
-// Raw script hex to source tokens: pushes become 0x literals.
-function tokens(hex) {
-  const bytes = Buffer.from(hex, 'hex');
-  const out = [];
-  let i = 0;
-  while (i < bytes.length) {
-    const op = bytes[i++];
-    let len = -1;
-    if (op >= 0x01 && op <= 0x4b) len = op;
-    else if (op === 0x4c) { len = bytes[i]; i += 1; }
-    else if (op === 0x4d) { len = bytes.readUInt16LE(i); i += 2; }
-    else if (op === 0x4e) { len = bytes.readUInt32LE(i); i += 4; }
-    if (len >= 0) {
-      out.push('0x' + bytes.subarray(i, i + len).toString('hex'));
-      i += len;
-    } else if (op in NAMES) {
-      out.push(NAMES[op]);
-    } else {
-      throw new Error(`no source name for opcode 0x${op.toString(16)} at byte ${i - 1}`);
-    }
-  }
-  return out;
-}
+const tokens = scriptHexToTokens;
 
 // An unlocking script is push-only, so it becomes the initial stack. Small
 // numbers go in as script numbers, the way the stack field parses them.

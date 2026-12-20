@@ -48,6 +48,10 @@ function createMenu() {
           label: 'Open Chain Project...',
           click: () => send('menu-open-chain')
         },
+        {
+          label: 'Import from WhatsOnChain...',
+          click: () => send('menu-import-woc')
+        },
         { type: 'separator' },
         {
           label: 'Save',

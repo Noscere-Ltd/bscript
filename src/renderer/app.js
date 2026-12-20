@@ -88,6 +88,7 @@ require(['vs/editor/editor.main'], function () {
     window.electronAPI.onMenuAction('menu-verify-script', verifyScript);
     window.electronAPI.onMenuAction('menu-deploy-script', showDeploy);
     window.electronAPI.onMenuAction('menu-open-chain', openChainProject);
+    window.electronAPI.onMenuAction('menu-import-woc', showWocImport);
   }
 
   // Initial UI update
@@ -201,6 +202,7 @@ function setupEventHandlers() {
   });
   document.getElementById('btn-apply-tx-context').addEventListener('click', applyTransactionContext);
   document.getElementById('btn-clear-tx-context').addEventListener('click', clearTransactionContext);
+  document.getElementById('btn-woc-import').addEventListener('click', importFromWoc);
 
   // Preimage computation
   document.getElementById('btn-compute-preimage').addEventListener('click', computePreimage);
@@ -904,10 +906,11 @@ async function restoreScriptSettings(text) {
   if (mode) {
     document.querySelector(`input[name="tx-context-mode"][value="${mode}"]`).checked = true;
     toggleTxContextMode({ target: { value: mode } });
-    if (!(await applyTransactionContext())) return;
+    if (!(await applyTransactionContext())) return false;
   }
   const names = Object.keys(values);
   if (names.length > 0) logToConsole(`Script settings applied: ${names.join(', ')}`, 'info');
+  return true;
 }
 
 // The header Save writes: every run setting that differs from the default
@@ -949,6 +952,106 @@ function editorTextForSave() {
     }]);
   }
   return next;
+}
+
+// Import a transaction output from WhatsOnChain as a new, unsaved script.
+// A spent output brings its spend as script settings, so Run checks the real
+// signature; an unspent one brings the locking script alone.
+async function importFromWoc() {
+  const statusEl = document.getElementById('woc-import-status');
+  const show = (message, type) => {
+    statusEl.textContent = message;
+    statusEl.className = `settings-status visible ${type}`;
+  };
+  const m = document.getElementById('woc-outpoint').value.trim().match(/^([0-9a-fA-F]{64}):(\d+)$/);
+  if (!m) {
+    show('Enter the output as txid:index, for example <64 hex characters>:0', 'error');
+    return;
+  }
+  if (!(await confirmUnsavedChanges())) return;
+
+  const txid = m[1].toLowerCase();
+  const vout = Number(m[2]);
+  const network = settings.network;
+  show(`Importing ${txid}:${vout} from ${network}...`, 'info');
+  const r = await window.electronAPI.importWocOutput({ txid, vout, network });
+  if (!r.success) {
+    show(`Error: ${r.error}`, 'error');
+    logToConsole(`Import error: ${r.error}`, 'error');
+    return;
+  }
+
+  let lockTokens;
+  let trailingHex;
+  try {
+    ({ tokens: lockTokens, trailingHex } = readScriptHex(r.lockHex));
+  } catch (error) {
+    show(`The locking script cannot be shown as source: ${error.message}`, 'error');
+    return;
+  }
+  // The compiler writes minimal pushes. A lock that uses a longer push compiles
+  // to other bytes, so `self` would sign for a script that is not on chain.
+  const roundTrips = compileInstructionsToHex(lockTokens) === r.lockHex;
+
+  const head = [
+    `// Imported from WhatsOnChain (${network}): ${txid}:${vout}`,
+    `// Value: ${r.satoshis} satoshis.`
+  ];
+  const values = {};
+  if (!r.spend) {
+    head.push('// Unspent, so there is no spend to run.');
+  } else {
+    const s = r.spend;
+    head.push(`// Spent by ${s.txid} input ${s.vin}. The settings below run that spend`,
+      '// with a real signature check.');
+    if (s.version > 1) values.txVersion = '2';
+    values.signatures = 'on';
+    values.spendingTx = s.txHex;
+    values.inputIndex = String(s.vin);
+    values.prevScript = roundTrips ? 'self' : r.lockHex;
+    values.prevSatoshis = String(r.satoshis);
+    let unlock = null;
+    try {
+      unlock = scriptHexToTokens(s.unlockHex);
+    } catch (error) {
+      head.push(`// The unlocking script cannot be read (${error.message}), so it is not on the stack.`);
+    }
+    if (unlock && unlock.every((t) => !parseStackItem(t).error)) {
+      if (unlock.length > 0) values.stack = unlock.join(' ');
+    } else if (unlock) {
+      head.push('// The unlocking script is not push-only, so it is not on the initial stack.');
+    }
+  }
+  if (!roundTrips) {
+    head.push('// This source compiles to other bytes than the chain holds (data after',
+      '// OP_RETURN, or a longer push than needed). Hex view and Deploy use the compiled bytes.');
+    if (r.spend) head.push('// @prevScript holds the chain bytes, so the signature check matches the chain.');
+  }
+  const directives = SETTING_KEYS.filter((k) => values[k]).map((k) => `// @${k} ${values[k]}`);
+  const trailing = trailingHex ? ['', '// Data after OP_RETURN. It never runs and has no source form:',
+    `// ${trailingHex}`] : [];
+  const text = [...head, ...directives, '', ...lockTokens, ...trailing].join('\n') + '\n';
+
+  toggleChainMode(false);
+  editor.setValue(text);
+  currentFilePath = null;
+  interpreter.reset();
+  executionMode = 'idle';
+  clearDecorations();
+  updateUI();
+  updateWindowTitle();
+  if (!(await restoreScriptSettings(text))) {
+    show('Imported, but the spend could not be applied. See the console.', 'error');
+    return;
+  }
+  show(r.spend ? 'Imported the output and its spend' : 'Imported the output. It is unspent.', 'success');
+  logToConsole(`Imported ${txid}:${vout} from WhatsOnChain (${network})`, 'success');
+}
+
+function showWocImport() {
+  showSettings();
+  document.getElementById('woc-import-settings').scrollIntoView();
+  document.getElementById('woc-outpoint').focus();
 }
 
 async function newFile() {

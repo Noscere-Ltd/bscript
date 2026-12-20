@@ -1643,20 +1643,38 @@ async function sendAIMessage() {
   const loadingEl = appendAIMessage('assistant', 'Thinking...', true);
 
   try {
-    const result = await window.ai.chat({
+    const ask = (messages) => window.ai.chat({
       provider: settings.aiProvider,
       apiKey: settings.aiApiKey,
       model: settings.aiModel || undefined,
-      messages: aiMessages,
+      messages,
       editorContent: editor.getValue()
     });
+    let result = await ask(aiMessages);
+    let problems = result.success ? await checkAIScripts(result.reply) : [];
+
+    // A script that does not compile goes back to the model once, with the errors
+    if (problems.length) {
+      const retry = [...aiMessages,
+        { role: 'assistant', content: result.reply },
+        { role: 'user', content: 'The SVSCRIPT compiler rejected the script in your reply:\n' +
+          problems.join('\n') + '\nReply again in full, with the script corrected.' }];
+      const second = await ask(retry);
+      if (second.success) {
+        result = second;
+        problems = await checkAIScripts(second.reply);
+      }
+    }
 
     // Remove loading message
     loadingEl.remove();
 
     if (result.success) {
       aiMessages.push({ role: 'assistant', content: result.reply });
-      appendAIMessage('assistant', result.reply);
+      const note = !scriptBlocks(result.reply).length ? ''
+        : problems.length ? '\n\n**Compiler check failed:** ' + problems.join(' ')
+        : '\n\n*Compiler check passed.*';
+      appendAIMessage('assistant', result.reply + note);
     } else {
       appendAIMessage('assistant', 'Error: ' + result.error);
     }
@@ -1668,6 +1686,32 @@ async function sendAIMessage() {
     sendBtn.disabled = false;
     sendBtn.textContent = 'Send';
   }
+}
+
+// The fences ai-markdown.js renders, kept to untagged and bscript blocks
+function scriptBlocks(reply) {
+  return [...reply.matchAll(/```(\w*)\n([\s\S]*?)```/g)]
+    .filter((m) => m[1] === '' || m[1] === 'bscript').map((m) => m[2]);
+}
+
+// Compiles each script block in a reply the way Run would, and returns one
+// line per block that fails
+async function checkAIScripts(reply) {
+  const blocks = scriptBlocks(reply);
+  const problems = [];
+  for (const [i, code] of blocks.entries()) {
+    const where = blocks.length > 1 ? `Script ${i + 1}: ` : '';
+    // A library block's @define and @end lines are not settings
+    const errors = parseScriptSettings(code).errors.filter((e) => !/@(define|end) /.test(e));
+    if (errors.length) problems.push(where + errors.join(' '));
+    try {
+      const tokens = await new ScriptInterpreter().parse(code, [], currentFilePath);
+      compileInstructionsToHex(tokens);
+    } catch (error) {
+      problems.push(where + error.message);
+    }
+  }
+  return problems;
 }
 
 function appendAIMessage(role, content, isLoading) {

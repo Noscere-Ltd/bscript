@@ -422,54 +422,18 @@ ipcMain.handle('runar-deploy-script', async (event, params) => {
 // AI Assistant
 // ---------------------------------------------------------------------------
 
-const BSCRIPT_SYSTEM_PROMPT = `You are an expert Bitcoin Script developer assistant for SVSCRIPT, a Bitcoin Script IDE.
-
-You write scripts using camelCase opcodes. Here are all valid opcodes:
-false, true, nop, if, notIf, else, endIf, verify, return,
-toAltStack, fromAltStack, 2drop, 2dup, 3dup, 2over, 2rot, 2swap,
-ifDup, depth, drop, dup, nip, over, pick, roll, rot, swap, tuck,
-ver, verIf, verNotIf,
-cat, split, substr, left, right, num2bin, bin2num, size,
-invert, and, or, xor, equal, equalVerify,
-1add, 1sub, 2mul, 2div, negate, abs, not, 0notEqual,
-add, sub, mul, div, mod, lShift, rShift, lShiftNum, rShiftNum,
-booland, boolor, numEqual, numEqualVerify, numNotEqual,
-lessThan, greaterThan, lessThanOrEqual, greaterThanOrEqual, min, max, within,
-ripemd160, sha1, sha256, hash160, hash256,
-checkSig, checkSigVerify, checkMultiSig, checkMultiSigVerify
-
-Syntax rules:
-- One opcode per line (or space-separated on a line)
-- Comments start with //
-- Integer literals: 0, 1, -1, 42, 1000 etc.
-- Hex data literals: 0x followed by even hex digits, e.g. 0xdeadbeef
-- Flow control: if/else/endIf blocks (notIf for negated condition)
-- Stack-based execution: values pushed left-to-right, opcodes consume from top
-- The script succeeds if the top stack value is truthy (non-zero) when execution ends
-
-Example - check if a number is greater than 10:
-// Push threshold and compare
-dup
-10 greaterThan
-verify
-
-Example - hash and compare:
-dup
-sha256
-0x<expected_hash> equal
-
-When generating scripts:
-- Include clear comments explaining each section
-- Suggest initial stack values the user should provide
-- Keep scripts concise and idiomatic
-
-When explaining scripts:
-- Walk through the stack state step by step
-- Explain what each opcode does to the stack
-
-When fixing errors:
-- Identify the root cause
-- Provide the corrected script`;
+// The system prompt lives in ai-prompt.md. The opcode list in it comes from
+// the compiler's OPCODE_MAP, so the model is told exactly what compiles.
+let systemPromptText;
+function systemPrompt() {
+  if (!systemPromptText) {
+    const read = (file) => require('fs').readFileSync(path.join(__dirname, file), 'utf8');
+    const opcodeMap = new Function(read('../renderer/compiler.js') + '\nreturn OPCODE_MAP;')();
+    const opcodes = Object.keys(opcodeMap).filter((name) => !/^\d+$/.test(name)).join(', ');
+    systemPromptText = read('ai-prompt.md').replace('{{OPCODES}}', opcodes);
+  }
+  return systemPromptText;
+}
 
 // OpenAI-compatible chat completions endpoints, with each provider's default model
 const CHAT_COMPLETIONS = {
@@ -490,10 +454,11 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
       };
     }
 
-    // Build context-aware system prompt
-    let systemPrompt = BSCRIPT_SYSTEM_PROMPT;
+    // The editor text is marked as data, so its comments cannot pass as instructions
+    let system = systemPrompt();
     if (editorContent && editorContent.trim()) {
-      systemPrompt += '\n\nThe user currently has this script in their editor:\n```\n' + editorContent + '\n```';
+      system += '\n\nThe user currently has this script in their editor:\n<editor_script>\n' +
+        editorContent.replace(/<\/?editor_script>/g, '') + '\n</editor_script>';
     }
 
     let reply;
@@ -512,7 +477,7 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
         {
           model: model || 'claude-sonnet-5',
           max_tokens: 4096,
-          system: systemPrompt,
+          system,
           messages: messages
         }
       );
@@ -521,7 +486,7 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
     } else if (CHAT_COMPLETIONS[provider]) {
       const endpoint = CHAT_COMPLETIONS[provider];
       const openaiMessages = [
-        { role: 'system', content: systemPrompt },
+        { role: 'system', content: system },
         ...messages
       ];
       const result = await makeApiRequest(

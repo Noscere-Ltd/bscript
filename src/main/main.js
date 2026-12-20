@@ -471,10 +471,23 @@ When fixing errors:
 - Identify the root cause
 - Provide the corrected script`;
 
+// OpenAI-compatible chat completions endpoints, with each provider's default model
+const CHAT_COMPLETIONS = {
+  openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o' },
+  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'anthropic/claude-opus-5.5' }
+};
+
 ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, editorContent }) => {
   try {
+    // OpenRouter falls back to the environment, so the key never has to be typed or stored
+    if (!apiKey && provider === 'openrouter') apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey) {
-      return { success: false, error: 'API key not configured. Set it in Settings > AI Assistant.' };
+      return {
+        success: false,
+        error: provider === 'openrouter'
+          ? 'OpenRouter key not configured. Set OPENROUTER_API_KEY before starting SVSCRIPT, or enter it in Settings > AI Assistant. Create one at https://openrouter.ai/keys.'
+          : 'API key not configured. Set it in Settings > AI Assistant.'
+      };
     }
 
     // Build context-aware system prompt
@@ -505,13 +518,14 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
       );
       reply = result.content.map(b => b.text).join('');
 
-    } else if (provider === 'openai') {
+    } else if (CHAT_COMPLETIONS[provider]) {
+      const endpoint = CHAT_COMPLETIONS[provider];
       const openaiMessages = [
         { role: 'system', content: systemPrompt },
         ...messages
       ];
       const result = await makeApiRequest(
-        'https://api.openai.com/v1/chat/completions',
+        endpoint.url,
         {
           method: 'POST',
           headers: {
@@ -520,12 +534,15 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
           }
         },
         {
-          model: model || 'gpt-4o',
+          model: model || endpoint.model,
           max_tokens: 4096,
           messages: openaiMessages
         }
       );
-      reply = result.choices[0].message.content;
+      // OpenRouter can answer 200 with an error body when the upstream model fails
+      if (result.error) throw new Error(result.error.message || JSON.stringify(result.error));
+      reply = result.choices?.[0]?.message?.content;
+      if (!reply) throw new Error('The model returned an empty reply');
 
     } else {
       return { success: false, error: `Unknown provider: ${provider}` };

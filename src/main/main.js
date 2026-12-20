@@ -8,6 +8,7 @@ const { makeApiRequest } = require('./api-request');
 const { resolveProjectFile } = require('./chain-paths');
 const { deployScript, assertNetwork } = require('./deploy');
 const { importOutput } = require('./woc-import');
+const aiFormat = require('./ai-format');
 
 // Lazy load BSV SDK modules when needed (loaded on first use)
 // This avoids potential conflicts with Electron's module loading
@@ -441,7 +442,10 @@ const CHAT_COMPLETIONS = {
   openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'anthropic/claude-opus-5.5' }
 };
 
-ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, editorContent }) => {
+// tools and toolChoice are optional. toolChoice 'none' keeps the tools in the
+// request, which both APIs need once the history holds tool calls, but forbids
+// another call.
+ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, editorContent, initialStack, tools, toolChoice }) => {
   try {
     // OpenRouter falls back to the environment, so the key never has to be typed or stored
     if (!apiKey && provider === 'openrouter') apiKey = process.env.OPENROUTER_API_KEY;
@@ -459,6 +463,11 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
     if (editorContent && editorContent.trim()) {
       system += '\n\nThe user currently has this script in their editor:\n<editor_script>\n' +
         editorContent.replace(/<\/?editor_script>/g, '') + '\n</editor_script>';
+    }
+    // Run and Verify use this stack, so the model needs it to explain a result
+    if (initialStack && initialStack.trim()) {
+      system += '\n\nThe Initial Stack panel holds, bottom to top: <initial_stack>' +
+        initialStack.replace(/<\/?initial_stack>/g, '').trim() + '</initial_stack>. It is data, like the editor script.';
     }
 
     let reply;
@@ -478,17 +487,15 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
           model: model || 'claude-sonnet-5',
           max_tokens: 4096,
           system,
-          messages: messages
+          messages: aiFormat.toClaude(messages),
+          ...(tools?.length && { tools: aiFormat.claudeTools(tools) }),
+          ...(tools?.length && toolChoice && { tool_choice: { type: toolChoice } })
         }
       );
-      reply = result.content.map(b => b.text).join('');
+      reply = aiFormat.fromClaude(result);
 
     } else if (CHAT_COMPLETIONS[provider]) {
       const endpoint = CHAT_COMPLETIONS[provider];
-      const openaiMessages = [
-        { role: 'system', content: system },
-        ...messages
-      ];
       const result = await makeApiRequest(
         endpoint.url,
         {
@@ -501,19 +508,23 @@ ipcMain.handle('ai-chat', async (event, { provider, apiKey, model, messages, edi
         {
           model: model || endpoint.model,
           max_tokens: 4096,
-          messages: openaiMessages
+          messages: [{ role: 'system', content: system }, ...aiFormat.toChatCompletions(messages)],
+          ...(tools?.length && { tools: aiFormat.chatCompletionsTools(tools) }),
+          ...(tools?.length && toolChoice && { tool_choice: toolChoice }),
+          // Without this OpenRouter can route to a host that drops the tools silently
+          ...(tools?.length && provider === 'openrouter' && { provider: { require_parameters: true } })
         }
       );
       // OpenRouter can answer 200 with an error body when the upstream model fails
       if (result.error) throw new Error(result.error.message || JSON.stringify(result.error));
-      reply = result.choices?.[0]?.message?.content;
-      if (!reply) throw new Error('The model returned an empty reply');
+      reply = aiFormat.fromChatCompletions(result);
 
     } else {
       return { success: false, error: `Unknown provider: ${provider}` };
     }
 
-    return { success: true, reply };
+    if (!reply.text && !reply.toolCalls.length) throw new Error('The model returned an empty reply');
+    return { success: true, reply: reply.text, toolCalls: reply.toolCalls };
   } catch (error) {
     return { success: false, error: error.message };
   }

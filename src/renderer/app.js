@@ -1643,14 +1643,11 @@ async function sendAIMessage() {
   const loadingEl = appendAIMessage('assistant', 'Thinking...', true);
 
   try {
-    const ask = (messages) => window.ai.chat({
-      provider: settings.aiProvider,
-      apiKey: settings.aiApiKey,
-      model: settings.aiModel || undefined,
-      messages,
-      editorContent: editor.getValue()
-    });
-    let result = await ask(aiMessages);
+    const status = (text) => {
+      appendAIMessage('tool', text);
+      loadingEl.parentElement.appendChild(loadingEl);
+    };
+    let result = await askAI(aiMessages, status);
     let problems = result.success ? await checkAIScripts(result.reply) : [];
 
     // A script that does not compile goes back to the model once, with the errors
@@ -1659,7 +1656,7 @@ async function sendAIMessage() {
         { role: 'assistant', content: result.reply },
         { role: 'user', content: 'The SVSCRIPT compiler rejected the script in your reply:\n' +
           problems.join('\n') + '\nReply again in full, with the script corrected.' }];
-      const second = await ask(retry);
+      const second = await askAI(retry, status);
       if (second.success) {
         result = second;
         problems = await checkAIScripts(second.reply);
@@ -1685,6 +1682,127 @@ async function sendAIMessage() {
     aiLoading = false;
     sendBtn.disabled = false;
     sendBtn.textContent = 'Send';
+  }
+}
+
+// One question to the model. It may call compile_script and run_script up to
+// AI_TOOL_ROUNDS times, and only its final answer is returned. The tool turns
+// are not kept in aiMessages, so later questions stay small.
+const AI_TOOL_ROUNDS = 5;
+// provider/model pairs that refused a request with tools
+const aiNoTools = new Set();
+
+async function askAI(messages, status) {
+  const modelKey = `${settings.aiProvider}/${settings.aiModel || ''}`;
+  const ask = (turns, toolChoice) => window.ai.chat({
+    provider: settings.aiProvider,
+    apiKey: settings.aiApiKey,
+    model: settings.aiModel || undefined,
+    messages: turns,
+    editorContent: editor.getValue(),
+    initialStack: document.getElementById('initial-stack-input').value,
+    tools: aiNoTools.has(modelKey) ? undefined : AI_TOOLS,
+    toolChoice
+  });
+
+  const turns = [...messages];
+  for (let round = 0; ; round++) {
+    let result = await ask(turns, round === AI_TOOL_ROUNDS ? 'none' : undefined);
+    // ponytail: guesses from the error text that the model has no tool
+    // support. Such a model gets the compiler check after the reply only.
+    if (!result.success && round === 0 && !aiNoTools.has(modelKey) && /tool/i.test(result.error)) {
+      aiNoTools.add(modelKey);
+      status('This model cannot call tools, so scripts are only checked after the reply.');
+      result = await ask(turns);
+    }
+    if (!result.success || !result.toolCalls?.length || aiNoTools.has(modelKey)) return result;
+    if (round === AI_TOOL_ROUNDS) {
+      // An empty assistant turn in aiMessages would break the next question
+      return result.reply ? result : { success: false, error: 'The model used all its tool rounds without answering' };
+    }
+
+    turns.push({ role: 'assistant', content: result.reply, toolCalls: result.toolCalls });
+    const results = [];
+    for (const call of result.toolCalls) {
+      const out = await runAITool(call);
+      status(`${call.name}: ${out.summary}`);
+      results.push({ id: call.id, content: out.content, isError: out.isError });
+    }
+    turns.push({ role: 'tool', results });
+  }
+}
+
+const AI_TOOLS = [
+  {
+    name: 'compile_script',
+    description: 'Compile an SVSCRIPT script to hex with the app\'s own compiler. Call this on every script ' +
+      'before you show it to the user. Returns the hex, or the compiler errors.',
+    schema: {
+      type: 'object',
+      properties: { source: { type: 'string', description: 'The full script, header lines included' } },
+      required: ['source']
+    }
+  },
+  {
+    name: 'run_script',
+    description: 'Run an SVSCRIPT script in the app\'s interpreter and return whether it passed, the final ' +
+      'stack and any error. Call this to test a script that can pass without a real signature, and to ' +
+      'check what a script does when explaining or fixing it. Signatures are simulated: any non-empty ' +
+      'signature passes. There is no transaction context, so checkPreimage is not enforced.',
+    schema: {
+      type: 'object',
+      properties: {
+        source: { type: 'string', description: 'The full script, header lines included' },
+        stack: {
+          type: 'array', items: { type: 'string' },
+          description: 'Initial stack, bottom to top: decimal numbers or 0x hex. Defaults to the @stack line.'
+        },
+        txVersion: { type: 'integer', enum: [1, 2], description: 'Defaults to the @txVersion line, else 1' }
+      },
+      required: ['source']
+    }
+  }
+];
+
+// Returns { content, summary, isError }: content goes back to the model,
+// summary to the AI panel
+async function runAITool({ name, input }) {
+  const fail = (message) => ({ content: message, summary: message.slice(0, 120), isError: true });
+  if (!input || typeof input.source !== 'string') return fail('The arguments were not valid: source is required');
+  // Imports would read the user's files on the model's say-so
+  // The same pattern resolveImports reads
+  if (/import\s+(\w+|\{[^}]+\}|\*)\s+from/.test(input.source)) {
+    return fail('Imports are not available to tools. Inline the code.');
+  }
+
+  const interp = new ScriptInterpreter();
+  try {
+    if (name === 'compile_script') {
+      const hex = compileInstructionsToHex(await interp.parse(input.source));
+      return { content: JSON.stringify({ hex }), summary: `compiled, ${hex.length / 2} bytes` };
+    }
+    if (name !== 'run_script') return fail(`Unknown tool: ${name}`);
+
+    const { values } = parseScriptSettings(input.source);
+    const items = Array.isArray(input.stack) ? input.stack.map(String) : splitStackInput(values.stack || '');
+    const stack = [];
+    for (const item of items) {
+      const parsed = parseStackItem(item);
+      if (parsed.error) return fail(parsed.error);
+      stack.push(parsed.value);
+    }
+    interp.txVersion = Number(input.txVersion || values.txVersion || 1);
+    const result = await interp.run(input.source, stack);
+    const finalStack = interp.mainStack.map(String);
+    const content = JSON.stringify({ passed: result.success, error: result.error, finalStack });
+    return {
+      // A long stack is cut so one run cannot fill the context
+      content: content.length > 4000 ? content.slice(0, 4000) + '...(cut)' : content,
+      summary: result.success ? `passed, stack [${finalStack.join(', ')}]`.slice(0, 120)
+        : `failed: ${result.error}`.slice(0, 120)
+    };
+  } catch (error) {
+    return fail(error.message);
   }
 }
 
@@ -1726,7 +1844,8 @@ function appendAIMessage(role, content, isLoading) {
   if (role === 'assistant' && !isLoading) {
     contentEl.innerHTML = renderAIMarkdown(content);
     // Add "Insert to Editor" buttons for code blocks
-    contentEl.querySelectorAll('pre code').forEach(codeEl => {
+    // Scripts only: a stack trace or hex dump in a text block is not one
+    contentEl.querySelectorAll('pre code[data-lang=""], pre code[data-lang="bscript"]').forEach(codeEl => {
       const btn = document.createElement('button');
       btn.className = 'ai-insert-btn';
       btn.textContent = 'Insert to Editor';

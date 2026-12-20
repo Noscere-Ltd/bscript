@@ -39,7 +39,14 @@ function runInVm(vmModule, { scriptHex, initialStackHex, txVersion }) {
 
   // The VM's synthetic transaction is version 1, so this flag alone decides
   // whether @bsv/sdk's Spend applies the strict encoding rules
-  const vm = new ScriptVM({ flags: { strictEncoding: strict } });
+  // The VM defaults to a 1,000-item stack and 500,000 operations, which BSV
+  // has not had since Genesis. Without them a script BSV accepts could fail
+  // here and show as a mismatch.
+  const vm = new ScriptVM({
+    flags: { strictEncoding: strict },
+    maxStackSize: Infinity,
+    maxOps: Infinity
+  });
   const result = unlockingHex
     ? vm.execute(hexToBytes(unlockingHex), hexToBytes(scriptHex))
     : vm.executeHex(scriptHex);

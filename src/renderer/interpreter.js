@@ -285,8 +285,17 @@ class ScriptInterpreter {
     }
 
     // Expand LOOP macros: LOOP[n]{body}
+    // Each body is written out n times before anything runs, so large loops
+    // froze the window while they built the text. The limit is for all loops
+    // together. It is SVSCRIPT's, not a BSV rule: BSV has no script size limit
+    // in consensus.
+    let loopBytes = 0;
     expanded = expanded.replace(/LOOP\[(\d+)\]\{([^}]+)\}/g, (match, count, body) => {
       const n = parseInt(count);
+      loopBytes += n * body.length;
+      if (loopBytes > 10000000) {
+        throw new Error('LOOP macros write out more than 10 MB of script, which is more than SVSCRIPT expands. This is a limit of the editor, not of BSV.');
+      }
       const repetitions = [];
       for (let i = 0; i < n; i++) {
         // Replace $i with iteration index in body

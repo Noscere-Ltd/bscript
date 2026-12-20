@@ -15,7 +15,7 @@ function renderAIMarkdown(text) {
   // forge a marker.
   var rest = String(text).replace(/\u0000/g, '')
     .replace(/```(\w*)\n([\s\S]*?)```/g, function (_, lang, code) {
-      blocks.push(code);
+      blocks.push({ lang: lang, code: code });
       return '\n\n\u0000' + (blocks.length - 1) + '\u0000\n\n';
     });
 
@@ -37,7 +37,12 @@ function renderAIMarkdown(text) {
   // Blank lines separate paragraphs, and a code block is one of its own
   return html.split('\n\n').map(function (para) {
     var marker = para.trim().match(/^\u0000(\d+)\u0000$/);
-    if (marker) return '<pre><code>' + escapeHtml(blocks[Number(marker[1])]) + '</code></pre>';
+    // data-lang lets the panel offer Insert to Editor on scripts only. lang is
+    // \w*, so it needs no escaping.
+    if (marker) {
+      var block = blocks[Number(marker[1])];
+      return '<pre><code data-lang="' + block.lang + '">' + escapeHtml(block.code) + '</code></pre>';
+    }
     if (!para.trim()) return '';
     return '<p>' + para.replace(/\n/g, '<br>') + '</p>';
   }).join('').replace(/\u0000c(\d+)\u0000/g, function (_, i) { return '<code>' + spans[Number(i)] + '</code>'; });

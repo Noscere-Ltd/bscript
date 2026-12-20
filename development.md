@@ -35,6 +35,8 @@ bscript/
 ├── src/
 │   ├── main/
 │   │   ├── main.js              # Electron main process, IPC handlers
+│   │   ├── ai-prompt.md         # The AI assistant's system prompt
+│   │   ├── ai-format.js         # Chat history and tools to the Claude and chat completions formats
 │   │   ├── menu.js              # Application menus
 │   │   ├── signature.js         # sighashFor, verifySig, verifyMultiSig
 │   │   ├── hash-input.js        # Hash input decoding
@@ -84,6 +86,23 @@ sandbox on, builds the menus, and answers IPC. The handlers fall into groups:
 
 Anything needing `@bsv/sdk` or Rúnar lives here, because the renderer is
 sandboxed and has no module loader.
+
+### AI assistant
+
+`ai-chat` is a stateless pass-through: it takes the chat history, the editor
+script, the initial stack and optional tools, makes one request, and returns
+`{reply, toolCalls}`. The renderer runs the tool loop in `askAI` (`app.js`),
+because the tools need its interpreter and compiler.
+
+- **System prompt**: `src/main/ai-prompt.md`. `{{OPCODES}}` is replaced with
+  the keys of the compiler's `OPCODE_MAP` on the first request.
+- **History format**: one format for every provider, converted in
+  `ai-format.js`. Turns are `{role: 'user', content}`,
+  `{role: 'assistant', content, toolCalls}` and `{role: 'tool', results}`.
+- **Tools**: `AI_TOOLS` and `runAITool` in `app.js`. Each tool run uses a fresh
+  `ScriptInterpreter` and refuses imports.
+- **Reply check**: `checkAIScripts` compiles each untagged or `bscript` block
+  in the answer and sends failures back once.
 
 ### Preload (`src/preload/preload.js`)
 
